@@ -79,13 +79,30 @@ export const parseRole = (value: unknown): 'runtime' | 'owner' => {
   return value;
 };
 
+const INT8 = 20;
+// A bigint inside the safe integer range reads back as a number, so a count or a counter behaves as it does on SQLite;
+// anything larger stays a decimal string, and the data operations keep every bigint as text.
+function safeInt8(rows: Input[], fields: { name: string; dataTypeID: number }[] | undefined): Input[] {
+  const names = (fields ?? []).filter((field) => field.dataTypeID === INT8).map((field) => field.name);
+  if (names.length === 0) return rows;
+  for (const row of rows)
+    for (const name of names) {
+      const value = row[name];
+      if (typeof value === 'string') {
+        const number = Number(value);
+        if (Number.isSafeInteger(number)) row[name] = number;
+      }
+    }
+  return rows;
+}
+
 // Runs one statement and shapes the answer as plain data.
 export async function runStatement(client: pg.Pool | pg.PoolClient, sql: string, params: unknown[], mode: Mode) {
   const text = translate(sql, params.length);
   const raw = await client.query(params.length > 0 ? { text, values: params } : text);
   const result = Array.isArray(raw) ? raw[raw.length - 1] : raw;
   if (mode === 'run') return { rows: [], row_count: result.rowCount ?? 0 };
-  const rows = result.rows as Input[];
+  const rows = safeInt8(result.rows as Input[], result.fields);
   if (mode === 'all' && rows.length > MAX_ROWS)
     throw new PluginError('payload_too_large', `the statement returned more than ${MAX_ROWS} rows`, {
       limit: MAX_ROWS,

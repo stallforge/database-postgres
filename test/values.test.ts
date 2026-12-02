@@ -25,7 +25,7 @@ describe('parameter conversion', () => {
 const env = await withServer();
 if (env) {
   describe('values from a real server', () => {
-    test('bigint and numeric are decimal strings, times are UTC ISO, date text, bytea base64, json parsed', async () => {
+    test('a large bigint and numeric are decimal strings, times are UTC ISO, date text, bytea base64, json parsed', async () => {
       const { connection, plugin } = env;
       const { rows } = await plugin.call('query', {
         connection,
@@ -46,6 +46,26 @@ if (env) {
         t: true,
         i: 4,
         inf: 'infinity',
+      });
+    });
+
+    test('a bigint in the safe integer range is a number, a larger one stays text, a count is a number', async () => {
+      const { connection, plugin } = env;
+      const { rows } = await plugin.call('query', {
+        connection,
+        mode: 'one',
+        sql: `SELECT 42::bigint AS small, 9007199254740991::bigint AS edge, 9007199254740992::bigint AS over,
+          -9007199254740991::bigint AS low, (SELECT count(*) FROM generate_series(1, 3)) AS counted,
+          '42'::text AS text_digits, 5::numeric AS numeric_five`,
+      });
+      assert.deepEqual(rows[0], {
+        small: 42,
+        edge: 9007199254740991,
+        over: '9007199254740992',
+        low: -9007199254740991,
+        counted: 3,
+        text_digits: '42',
+        numeric_five: '5',
       });
     });
 
