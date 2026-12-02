@@ -88,7 +88,8 @@ export function poolConfig(d: Descriptor, role: Role): PoolConfig {
     max: role === 'owner' ? 2 : 20,
     connectionTimeoutMillis: 10_000,
     idleTimeoutMillis: 30_000,
-    statement_timeout: 30_000,
+    // A pooler refuses unknown startup parameters, so a pooled connection is limited on the client side.
+    ...(d.pooled ? { query_timeout: 30_000 } : { statement_timeout: 30_000 }),
     application_name: 'database-postgres',
     types: customTypes as never,
   };

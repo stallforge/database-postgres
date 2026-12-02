@@ -8,6 +8,10 @@ export type ErrorCode =
   | 'payload_too_large'
   | 'forbidden'
   | 'unavailable'
+  | 'unknown_method'
+  | 'bad_cursor'
+  | 'filter_not_allowed'
+  | 'sort_not_allowed'
   | 'internal_error';
 
 export class PluginError extends Error {
@@ -110,6 +114,8 @@ export function mapError(error: unknown, secrets: readonly string[] = []): Plugi
       );
     case '23502':
       return new PluginError('bad_input', 'a required value is missing', withConstraint(e, { reason: 'not_nullable' }));
+    case '22003':
+      return new PluginError('bad_input', 'a number is out of range', { reason: 'out_of_range' });
     case '23514':
       return new PluginError('bad_input', 'a value is out of range', withConstraint(e, { reason: 'out_of_range' }));
     case '42501':
