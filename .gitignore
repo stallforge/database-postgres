@@ -1,0 +1,10 @@
+node_modules/
+.local/
+*.local.md
+.env
+.env.*
+dist/
+coverage/
+tools/ts6/node_modules/
+.trail/
+graft/

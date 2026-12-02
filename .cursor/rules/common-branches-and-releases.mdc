@@ -1,0 +1,53 @@
+---
+description: "[common] Branch model, promotion checklist, pull-request notes, versions and releases for any project"
+alwaysApply: true
+---
+
+# Branches, promotion and releases
+
+The default model has two branches. A project may add a middle branch in the project context rule (`project-<name>-context`); the same rules then apply to each step.
+
+| Branch | Role | Who changes it |
+|---|---|---|
+| `main` | Released code (protected) | Only a pull request from `active-dev`, merged by the owner |
+| `active-dev` | All AI work and testing | You, in small signed conventional commits |
+
+You work only on `active-dev`, committing and pushing as you go. You never push to `main`, never merge to `main`, never force-push. The owner triggers promotions by asking for one, and you open the pull request. Short-lived branches off `active-dev` are fine for risky experiments or parallel agents; merge them back into `active-dev`.
+
+## Before the owner promotes `active-dev`
+
+Make sure all of this is true, and say plainly if anything is not:
+- tests pass, including every suite the project context rule (`project-<name>-context`) lists as required
+- lint, typecheck and the production build pass
+- docs are updated in the same change
+- fixups are squashed with `rebase --autosquash`
+- no secret or test credential is staged
+- migrations are backwards-compatible: the new schema stays readable by the previous release, so a rollback means running the previous version and needs no restore
+
+## Pull request to `main`
+
+When the owner asks for a promotion, you open the pull request yourself and write the notes from the commits and the diff only, with **no plan, phase, requirement or decision references**, using this template:
+
+- **Summary**
+- **Changes**
+- **How it was tested** (commands and results)
+- **Migrations** (back up first; backwards-compatible)
+- **New or changed environment variables and secrets**
+- **Rollback plan**
+- **Known risks**
+
+The owner reviews and merges it. Use the **"Create a merge commit"** method. Squash and rebase merges create commits the owner's key did not sign. Tag each release with a **signed annotated tag**.
+
+## Hotfixes
+
+A fix on `main` branches from `main`, goes through a PR to `main`, and is merged back into `active-dev` immediately. After every release, merge `main` into `active-dev`.
+
+## Tooling that enforces the rules
+
+- A commit-msg hook (commitlint with Conventional Commits, in `git-tooling/`) rejects non-conventional messages, plan or requirement numbering, and, when the project turns it on, a missing DCO sign-off.
+- A secret scanner (for example `gitleaks`) runs in a hook and in CI. CI runs lint, typecheck, tests and the build on every push.
+- `main` is protected: no direct or force pushes, required checks, signed commits.
+
+## Versions and releases
+
+Plain semver on signed annotated tags. Tag text describes the changes in words. The changelog is generated from conventional commits and carries migration notes. Dependencies are pinned exactly with a committed lockfile.

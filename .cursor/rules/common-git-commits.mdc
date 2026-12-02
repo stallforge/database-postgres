@@ -1,0 +1,48 @@
+---
+description: "[common] Git commit message format, signing and hygiene; applies to every commit in any project"
+alwaysApply: true
+---
+
+# Git commits
+
+## Format
+
+`<type>[optional scope]: <summary>`
+
+- Conventional Commits. Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
+- Summary: imperative, lowercase, no trailing period, about 72 characters or fewer, saying plainly what changed.
+- Scope is optional and must name **code** (a module, package or area), never the plan.
+- Body is optional; use it to explain **why**, not to repeat the diff. Use `BREAKING CHANGE:` in a footer when it applies.
+- If the project requires it (see the project context rule (`project-<name>-context`)), end every commit with a DCO line added by `git commit -s`.
+
+Good:
+- `feat: add invite route`
+- `fix(cart): stop caching authenticated requests`
+- `refactor(auth): move ownership check into one helper`
+- `test: add cross-tenant access matrix`
+- `docs: explain how routing moves reservations`
+
+Bad (rejected or sent back):
+- `feat(1-0): stuff`, `feat(phase-3): api`, `task 4`, requirement or decision ids in any form
+- `wip`, `fixes`, `update`, `changes`, `misc`, gibberish
+- `Fix.` or a sentence that says nothing about what changed
+
+## Nothing in git refers to the plan
+
+The planning documents are not in the code repository, so any phase, plan, task, requirement or decision number would point at nothing. This applies to commit messages, bodies, branch names, PRs and code comments.
+
+## Signing
+
+Every commit is signed with SSH signing (`gpg.format ssh`, `commit.gpgsign true`). Never use `--no-gpg-sign` or `-c commit.gpgsign=false`. After committing, `git log --show-signature -1` should show a good signature. If signing fails or is not configured, **stop and tell the owner**; do not commit unsigned.
+
+## Hygiene
+
+- One logical change per commit, and each commit builds on its own. Dependencies land before the code that needs them.
+- Formatting-only changes get their own commit, never mixed into a feature diff.
+- Never commit secrets, `.env` files or local test-credential files. Check `git status` and the staged diff before committing.
+- Changes to `.gitignore`, hooks or CI config get their own commit.
+- Commit and push on the working branch as each logical change is done. Never skip hooks (`--no-verify`); fix what the hook reports.
+
+## Fixing earlier commits
+
+Use `git commit --fixup=<sha>` while working, then squash before the owner promotes: `GIT_SEQUENCE_EDITOR=true git rebase -i --autosquash <base>` (runs without an interactive editor, so it works for AI tools). Only rewrite commits on the working branch that have not been promoted. Never rewrite the protected branch and never force-push.

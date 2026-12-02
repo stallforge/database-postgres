@@ -1,0 +1,43 @@
+---
+description: "[project: commerce-os] What Commerce OS is, decisions already made, version pins, required suites, do-not-guess list. Applies on top of the common rules."
+alwaysApply: true
+---
+
+# Project context: Commerce OS (placeholder name; the planning documents are not in this repository)
+
+Applies together with the `common-*` rules. Where this file conflicts with a common rule, this file wins.
+
+## What we are building
+A headless, developer-first, open-source commerce platform built as a small kernel, required core plugins on the same SDK as community plugins, and optional plugins from a signed directory. A store works on install; everything else is a plugin. It is a polyrepo with one maintainer.
+
+## Decisions already made (do not reopen without asking the owner)
+- Every behavior that can vary is a slot behind the SDK; core code names no plugin, and a plugin imports only the SDK.
+- Deny by default: a route with no declared policy returns 403 for everyone except the superuser; CI fails on such a route.
+- Money is integer minor units with a currency code; the server computes every total; mutating APIs take an idempotency key; events go through a transactional outbox.
+- Every table carries tenant and store scope columns; all data access goes through the scoped data layer.
+- Plugins never run on a separate server; unreviewed plugins run only behind an off-by-default setting, in a child process, and this is a guardrail, not a sandbox.
+- The core runtime dependency allow-list is Hono, Ajv and the OpenTelemetry API, plus the Node server adapter; everything else is a Node built-in or a plugin. Adding one needs the owner's written exception first.
+- Route policy and request validation use our own wrapper, not Hono validators or OpenAPI helper packages. Plugin schemas are validated on the server only.
+- Passwords use Argon2id (built-in `crypto.argon2`); scrypt only for fallback and imports. No default or fallback key.
+- Payment, shipping and tax are slots with built-in manual defaults (manual payment approves without calling anyone; manual shipping zones; a manual tax rate table the admin edits).
+
+## Out of scope
+Payment providers beyond the one reference plugin, carriers, tax services, search, cloud storage, CDN integrations, Redis, subscriptions, GraphQL, return workflows, and multi-tenant modes beyond one tenant and one store before 1.0.
+
+## Versions and pins
+Node 26 LTS in the image, Node 24.15 as the floor (Bun is best-effort and unsupported). PostgreSQL 18 as the reference. OpenAPI 3.1. TypeScript 7 for type checking with a TypeScript 6 alias for tools that need the compiler API. Biome for lint and format. Base UI for admin primitives. Pin exact versions with a committed lockfile.
+
+## Project-specific rules
+- Commit rules: DCO sign-off required (`git commit -s`). In `commitlint.config.cjs` set `REQUIRE_DCO = true` and `PROJECT_ID_PATTERNS = ["\\b[A-Z]{2,5}-\\d{2}\\b", "\\bD-\\d{1,3}\\b"]`.
+- Extra branches beyond `main` and `active-dev`: none.
+- Releases: before 1.0 the SDK, contracts, runtime, test kit and core plugins release in lockstep with one release command; independent versions start at SDK 1.0.
+- Name: proposed Stallforge (pending a trademark check); GitHub org `stallforge`; CLI and package base `stallforge`; long-term npm `@stallforge` and domain `stallforge.dev` deferred; interim public base URL `https://jeenlabs.com/stallforge`; interim npm under the jeenlabs account (`@jeenlabs`, e.g. `@jeenlabs/stallforge-*`). Every README carries an "About the name" note. Until the owner confirms the name is final, do not use any brand literal outside one brand module.
+
+## Suites that must stay green (where they exist)
+Contract suites per slot; the two-tenant core run; golden money and tax vectors; the route-policy check; the checkout race tests; the outbox concurrency test; the N+1 schema compatibility check; the host-conformance suite; the consistency script.
+
+## Do not guess; ask the owner
+The final project name; the plugin data API and transaction-context model (until decided); any new runtime dependency; any change to a decision above; anything about invoices or tax rules beyond the manual rate table.
+
+## Build order
+Contracts and SDK first, then the SQLite kernel with the test kit, template and CLI, then Postgres and hot activation, then the checkout skeleton with one real payment plugin, then the remaining core plugins, then the registry, admin and storefront starter, then hardening. Do not build a core plugin before the test kit and template exist.

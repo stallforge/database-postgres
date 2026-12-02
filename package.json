@@ -1,0 +1,45 @@
+{
+  "name": "database-postgres",
+  "version": "0.1.0",
+  "description": "The official PostgreSQL provider for the database slot.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "imports": {
+    "#contracts/*": "@stallforge/contracts/*",
+    "#sdk": "@stallforge/plugin-sdk",
+    "#sdk/*": "@stallforge/plugin-sdk/*",
+    "#cli/*": "@stallforge/cli/*"
+  },
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "tsc -p tsconfig.json",
+    "brand:check": "node ../contracts/tools/brand-check.mjs --root .",
+    "plan-ids:check": "node ../contracts/tools/no-plan-ids.mjs --root .",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "@stallforge/cli": "file:../cli",
+    "@stallforge/contracts": "file:../contracts",
+    "@stallforge/plugin-sdk": "file:../plugin-sdk",
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "husky": "9.1.7",
+    "pg": "8.23.1",
+    "rolldown": "1.3.4",
+    "typescript": "7.0.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/stallforge/database-postgres"
+  }
+}

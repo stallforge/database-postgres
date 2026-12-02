@@ -1,0 +1,27 @@
+---
+description: "[common] Working agreement for every task in any project: dev loop, git summary, do-not-guess rule"
+alwaysApply: true
+---
+
+# Working agreement (common to every project)
+
+Project-specific facts (what is being built, decisions already made, versions, design rules) live in the project's own context rule, the project context rule (`project-<name>-context`). Where that file conflicts with these common rules, the project file wins. The planning documents are **not** in the code repository; do not guess a decision the task or the repository does not state. Stop and ask the owner.
+
+## Loop per change
+
+Write a failing test, make it pass, run the whole suite, lint, typecheck and build, fix, retest, then update `docs/` in the same change. For anything with a UI, also run the saved browser specs and look at the result.
+
+## Git (summary; full rules in `common-git-commits` and `common-branches-and-releases`)
+
+- Work only on the working branch: commit in small signed commits and push it as you go. Never push to the protected branch, never merge to it, never force-push. When the owner asks for a promotion you open the pull request to the protected branch; the owner reviews and merges it.
+- Conventional Commits, short and plain: `feat: add invite route`. Every commit is signed.
+- No plan, phase, task, requirement or decision numbers anywhere in git: not in branch names, commit messages, bodies, PRs or code comments. Describe what changed in words.
+- One logical change per commit, and each commit builds on its own. Use `git commit --fixup` and `rebase --autosquash`.
+
+## Always
+
+- Never put secrets, keys or `.env` files in git, and never invent a default secret.
+- Pin dependencies exactly with a committed lockfile (no `latest`, no `^`). Upgrade one thing at a time with the full suite. Dependency bots may propose patch updates but never auto-merge.
+- Adding a runtime dependency needs a stated reason first; prefer the platform's built-ins.
+- Create obviously fake test data yourself; never use real or production data.
+- Say plainly when something was not run, skipped or failed. Never report it as passed.

@@ -1,0 +1,17 @@
+---
+description: "[common] Testing, test data, production-build checks and docs for any project"
+globs: **/*.spec.ts,**/*.test.ts,tests/**,e2e/**,docs/**
+alwaysApply: false
+---
+
+# Testing, test data and docs
+
+- **Test first.** Write the failing test before the code, then make it pass. Tests prove behavior, not implementation details.
+- **Real dependencies, no mocks by default.** Tests that touch data run against the real database (a container is fine), not a mocked driver. Mock only what the project says cannot run locally, and say so in the test.
+- Browser flows are **Playwright specs saved in the repo**, not ad-hoc clicking. Re-run them after every fix.
+- **Create every field value you need for testing yourself**, with obviously fake demo data (accounts for each role, records, addresses, settings). A seed script creates the baseline set. Record all of it in an **untracked** local test-credentials file that is in `.gitignore` before it exists, saying for each entry what it is, which flow created it and how to reset it. Values you cannot invent (provider test keys, real mail credentials) go under "owner to provide". Never use real or production data.
+- Suites that must stay green are listed in the project context rule (`project-<name>-context`). Keep them green on every change.
+- After dev testing, run the **production build** and test there. If the build fails, fix and rebuild. CI runs lint, typecheck, tests and the build on every push. The server never builds.
+- **Every check you write must fail before the change and pass after it.** Do not use exact `grep -c` counts of 2 or more. Do not make a check pass when the tool it relies on did not run (for example without Docker). A test that depends on a missing owner input gets a clear skip that is reported as **not run**, never as passed.
+- Test data never goes into production, and production credentials are never used in tests.
+- Update `docs/` in the same change as the code, and record key choices as short decision records.
