@@ -1,0 +1,76 @@
+name: ci
+on:
+  push:
+    branches: [main, active-dev]
+  pull_request:
+    branches: [main, active-dev]
+permissions:
+  contents: read
+jobs:
+  checks:
+    name: checks (node ${{ matrix.node }}, postgresql ${{ matrix.pg }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["26.13.0", "24.15.0"]
+        pg: ["16", "18"]
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg }}
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PG_TEST_ADMIN_URL: postgresql://postgres@127.0.0.1:5432/postgres
+    defaults:
+      run:
+        working-directory: repo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Confirm the Node version that runs
+        env:
+          EXPECTED: ${{ matrix.node }}
+        run: node -e "if (process.versions.node !== process.env.EXPECTED) { console.error('running ' + process.versions.node + ', expected ' + process.env.EXPECTED); process.exit(1); }"
+      - name: Check out the sibling repositories at their working-branch heads
+        env:
+          READ_TOKEN: ${{ secrets.CROSS_REPO_READ_TOKEN || github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$READ_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          for name in contracts plugin-sdk plugin-template cli; do
+            git clone --quiet --depth 1 --branch active-dev "https://github.com/$OWNER/$name.git" "../$name"
+          done
+      - name: Install the siblings
+        run: |
+          npm --prefix ../contracts ci --ignore-scripts
+          npm --prefix ../plugin-sdk ci --ignore-scripts
+          npm --prefix ../cli ci --ignore-scripts
+      - run: npm ci --ignore-scripts
+      - name: Pull the pooler image for the pooler test
+        run: docker pull edoburu/pgbouncer:v1.23.1-p1
+      - run: npm run lint
+      - run: npx biome check --formatter-enabled=true --linter-enabled=false --assist-enabled=false .
+      - run: npm run typecheck
+      - run: npm run brand:check
+      - run: npm run plan-ids:check
+      - run: npm run build
+      - run: node tools/print-hash.mjs
+      - run: npm test
+      - run: node tools/notices.mjs --check
