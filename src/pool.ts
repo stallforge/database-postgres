@@ -16,6 +16,7 @@ interface TxEntry {
 }
 const pools = new Map<string, pg.Pool>();
 const txs = new Map<string, TxEntry>();
+let opening = 0; // begin calls that hold a slot but have no handle yet, so a burst cannot pass the limit
 
 export function poolFor(d: Descriptor, role: Role): pg.Pool {
   const config = poolConfig(d, role);
@@ -38,14 +39,18 @@ const arm = (id: string) => {
 };
 
 export async function openTx(d: Descriptor, role: Role, startSql: string): Promise<string> {
-  if (txs.size >= MAX_OPEN_TX)
+  if (txs.size + opening >= MAX_OPEN_TX)
     throw new PluginError('unavailable', 'too many open transactions', { reason: 'tx_limit' });
-  const client = await poolFor(d, role).connect();
+  opening += 1;
+  let client: pg.PoolClient | undefined;
   try {
+    client = await poolFor(d, role).connect();
     await client.query(startSql);
   } catch (error) {
-    client.release(true);
+    client?.release(true);
     throw error;
+  } finally {
+    opening -= 1;
   }
   const id = `tx_${randomUUID()}`;
   txs.set(id, { client, timer: arm(id) });

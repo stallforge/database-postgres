@@ -85,7 +85,7 @@ export function poolConfig(d: Descriptor, role: Role): PoolConfig {
     password: password || undefined,
     database,
     ssl: tlsOptions(d, host),
-    max: role === 'owner' ? 2 : 10,
+    max: role === 'owner' ? 2 : 20,
     connectionTimeoutMillis: 10_000,
     idleTimeoutMillis: 30_000,
     statement_timeout: 30_000,

@@ -16,7 +16,7 @@
   },
   "scripts": {
     "build": "node tools/build.mjs",
-    "test": "node --test \"test/**/*.test.ts\"",
+    "test": "node tools/build.mjs && node --test \"test/**/*.test.ts\"",
     "lint": "biome check .",
     "format": "biome check --write .",
     "typecheck": "tsc -p tsconfig.json",

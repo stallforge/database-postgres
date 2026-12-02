@@ -12,8 +12,24 @@ export const distDir = path.join(root, 'dist', 'database-postgres-0.1.0');
 export const NAME = 'database-postgres';
 
 // Builds once when no bundle exists (the tests always run against the built bundle, never the sources).
+const newest = (dir: string): number =>
+  fs.readdirSync(dir, { withFileTypes: true }).reduce((latest, entry) => {
+    const full = path.join(dir, entry.name);
+    return Math.max(latest, entry.isDirectory() ? newest(full) : fs.statSync(full).mtimeMs);
+  }, 0);
+
+let checked = false;
 export function ensureBuilt() {
-  if (fs.existsSync(path.join(distDir, 'index.mjs'))) return;
+  const built = path.join(distDir, 'index.mjs');
+  if (checked) return;
+  checked = true;
+  // rebuild when the bundle is missing or older than a source, a tool or the manifest
+  const sources = Math.max(
+    newest(path.join(root, 'src')),
+    newest(path.join(root, 'tools')),
+    fs.statSync(path.join(root, 'plugin.json')).mtimeMs,
+  );
+  if (fs.existsSync(built) && fs.statSync(built).mtimeMs >= sources) return;
   const result = spawnSync(process.execPath, [path.join(root, 'tools/build.mjs')], { cwd: root, encoding: 'utf8' });
   if (result.status !== 0) throw new Error(`build failed: ${result.stderr || result.stdout}`);
 }

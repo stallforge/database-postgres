@@ -73,7 +73,7 @@ export function mapError(error: unknown, secrets: readonly string[] = []): Plugi
     NET_CODES.has(code) ||
     /^08/.test(code) ||
     ['57P01', '57P02', '57P03', '53300'].includes(code) ||
-    /connection terminated|timeout expired|Connection terminated/i.test(message)
+    /connection terminated|timeout expired|timeout exceeded when trying to connect/i.test(message)
   )
     return new PluginError('unavailable', say('the database could not be reached'), {
       reason: 'connection',
