@@ -23,7 +23,7 @@ jobs:
         run: npm install --global npm@12.2.3
       - name: The tag must match the package version
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
-      - name: Check out sibling repositories used by file: development dependencies
+      - name: "Check out sibling repositories used by file development dependencies"
         env:
           READ_TOKEN: ${{ secrets.CROSS_REPO_READ_TOKEN || github.token }}
           OWNER: ${{ github.repository_owner }}
