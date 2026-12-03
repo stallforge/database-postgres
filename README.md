@@ -4,8 +4,8 @@ The official PostgreSQL provider for the `database` slot. It answers the ten han
 shape: `ping`, `test_connection`, `query`, `begin`, `tx_query`, `commit`, `rollback`, `execute`,
 `migrate` and `close`. It never starts a server and never touches a database it was not given.
 
-Status: version 0.1.0, not published. Trust tier 0: the bundle runs in the host process and is
-allowed only by its hash, so it stays Partial until signatures exist.
+Status: version 0.1.0. Trust tier 0: the bundle runs in the host process and is allowed only by its
+hash, so it stays Partial until signatures exist.
 
 ## What it does
 

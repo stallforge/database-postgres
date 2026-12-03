@@ -3,11 +3,22 @@
   "version": "0.1.0",
   "description": "The official PostgreSQL provider for the database slot.",
   "license": "Apache-2.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "engines": {
     "node": ">=24.15.0"
   },
+  "files": [
+    "src",
+    "plugin.json",
+    "tools/build.mjs",
+    "tools/print-hash.mjs",
+    "tools/notices.mjs",
+    "THIRD_PARTY_NOTICES.md",
+    "CHANGELOG.md",
+    "DCO",
+    "README.md"
+  ],
   "imports": {
     "#contracts/*": "@stallforge/contracts/*",
     "#sdk": "@stallforge/plugin-sdk",

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
 ### Added
 
@@ -13,4 +13,5 @@
 
 ### Migration notes
 
-- None yet.
+- First release. Install beside the runtime image or from the registry; pin the published bundle hash
+  in the runtime image allow-list before enabling the plugin.

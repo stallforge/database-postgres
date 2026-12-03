@@ -1,0 +1,14 @@
+.cursor/
+.github/
+.husky/
+.trail/
+graft/
+dist/
+node_modules/
+test/
+*.tgz
+biome.json
+commitlint.config.cjs
+tsconfig.json
+package-lock.json
+.gitignore
