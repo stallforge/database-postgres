@@ -33,7 +33,6 @@
     "typecheck": "tsc -p tsconfig.json",
     "brand:check": "node ../contracts/tools/brand-check.mjs --root .",
     "plan-ids:check": "node ../contracts/tools/no-plan-ids.mjs --root .",
-    "cleanup:test": "node tools/cleanup-test.mjs",
     "prepare": "husky"
   },
   "devDependencies": {
