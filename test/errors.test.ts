@@ -41,6 +41,15 @@ describe('error mapping without a server', () => {
     assert.equal(pick('40001').details.retryable, true);
     assert.equal(pick('28P01').details.reason, 'auth_failed');
   });
+
+  test('mapped errors never echo a secret from the server message', () => {
+    const marker = 'secret-marker-ZZ9';
+    for (const code of ['22012', '42601', 'XX000', '']) {
+      const error = mapError(Object.assign(new Error(`boom ${marker}`), { code: code || undefined }));
+      assert.ok(!error.message.includes(marker), code || 'none');
+      assert.ok(!JSON.stringify(error.details ?? {}).includes(marker), code || 'none');
+    }
+  });
   test('redact cuts secrets of four or more characters, certificates, and long text', () => {
     assert.equal(redact('password hunter22 is x', ['hunter22']), 'password *** is x');
     assert.equal(redact('abc', ['abc']), 'abc');

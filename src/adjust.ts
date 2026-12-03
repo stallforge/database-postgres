@@ -5,6 +5,12 @@ import { type ColumnType, cast, enc, quote } from './tables.ts';
 type Input = Record<string, any>;
 const ADDABLE = new Set<ColumnType>(['integer', 'bigint_string', 'money']);
 const COMPARE: Record<string, string> = { gt: '>', gte: '>=', lt: '<', lte: '<=' };
+const DECIMAL_DELTA = /^-?(0|[1-9][0-9]{0,18})$/;
+
+const goodDelta = (type: ColumnType, value: unknown) =>
+  type === 'integer'
+    ? Number.isSafeInteger(value)
+    : Number.isSafeInteger(value) || (typeof value === 'string' && DECIMAL_DELTA.test(value));
 
 // One guard as a SQL condition with its value bound. A null value is allowed only for eq and ne, and compares as
 // null-safe equality, so a null column behaves like the reference store (null differs from every value).
@@ -16,7 +22,8 @@ function guardSql(column: string, type: ColumnType, op: string, value: unknown, 
   return `${type === 'text' ? `${column} COLLATE "C"` : column} ${COMPARE[op]} ${marker}`;
 }
 
-// A guarded, atomic change in one statement. When it changes nothing, a second statement reads the row to say why.
+// A guarded, atomic change in one statement. When it changes nothing, a locked probe explains why, then the same
+// UPDATE runs once more under the lock so a lost race is not answered as a retryable conflict.
 export async function doAdjust(ctx: Ctx, input: Input): Promise<Row> {
   const meta = metaFor(ctx, input.table);
   const add: Record<string, unknown> = input.add ?? {};
@@ -28,7 +35,7 @@ export async function doAdjust(ctx: Ctx, input: Input): Promise<Row> {
     if (!ADDABLE.has(column.type))
       throw bad(`column "${name}" cannot be added to`, { reason: 'not_numeric', column: name });
     if (name in set) throw bad(`column "${name}" is in both add and set`, { reason: 'add_and_set', column: name });
-    if (column.type === 'integer' && typeof add[name] !== 'number')
+    if (!goodDelta(column.type, add[name]))
       throw bad(`column "${name}" takes an integer delta`, { reason: 'bad_delta', column: name });
   }
   checkRow(meta, set, true);
@@ -56,10 +63,8 @@ export async function doAdjust(ctx: Ctx, input: Input): Promise<Row> {
   const where = ['id = $1', 'tenant_id = $2', 'store_id = $3', ...addNames.map((name) => `${quote(name)} IS NOT NULL`)];
   for (const guard of guards)
     where.push(guardSql(quote(guard.field), meta.columns.get(guard.field)!.type, guard.op, guard.value, params));
-  const updated = await ctx.client.query(
-    `UPDATE ${table} AS t SET ${sets.join(', ')} WHERE ${where.join(' AND ')} RETURNING ${meta.select}`,
-    params,
-  );
+  const updateSql = `UPDATE ${table} AS t SET ${sets.join(', ')} WHERE ${where.join(' AND ')} RETURNING ${meta.select}`;
+  const updated = await ctx.client.query(updateSql, params);
   if (updated.rows.length > 0) return decode(meta, updated.rows[0]);
 
   const probeParams: unknown[] = [input.id, ctx.scope.tenant_id, ctx.scope.store_id];
@@ -72,7 +77,7 @@ export async function doAdjust(ctx: Ctx, input: Input): Promise<Row> {
     'true AS present',
   ];
   const probe = await ctx.client.query(
-    `SELECT ${probeColumns.join(', ')} FROM ${table} WHERE id = $1 AND tenant_id = $2 AND store_id = $3`,
+    `SELECT ${probeColumns.join(', ')} FROM ${table} WHERE id = $1 AND tenant_id = $2 AND store_id = $3 FOR UPDATE`,
     probeParams,
   );
   if (probe.rows.length === 0) throw notFound(meta.name, input.id);
@@ -88,9 +93,7 @@ export async function doAdjust(ctx: Ctx, input: Input): Promise<Row> {
   for (const [index, name] of addNames.entries())
     if (row[`a${index}`] === true)
       throw bad(`column "${name}" is null and cannot be adjusted`, { reason: 'null_column', column: name });
-  throw new PluginError('conflict', 'the row changed at the same time; try again', {
-    table: meta.name,
-    id: input.id,
-    retryable: true,
-  });
+  const again = await ctx.client.query(updateSql, params);
+  if (again.rows.length > 0) return decode(meta, again.rows[0]);
+  throw new PluginError('internal_error', 'the change could not be applied', { table: meta.name, id: input.id });
 }

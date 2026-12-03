@@ -124,14 +124,10 @@ export function mapError(error: unknown, secrets: readonly string[] = []): Plugi
       return new PluginError('bad_input', say('a table does not exist'), { reason: 'unknown_table' });
     default:
       if (/^(22|42)/.test(code))
-        return new PluginError('bad_input', say(message || 'the statement was refused'), {
+        return new PluginError('bad_input', 'the statement was refused', {
           reason: 'statement',
           sqlstate: code,
         });
-      return new PluginError(
-        'internal_error',
-        say(message || 'the database call failed'),
-        code ? { sqlstate: code } : {},
-      );
+      return new PluginError('internal_error', 'the database call failed', code ? { sqlstate: code } : {});
   }
 }
