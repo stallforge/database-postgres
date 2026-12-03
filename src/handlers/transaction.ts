@@ -1,5 +1,5 @@
 import { bad } from '../errors.ts';
-import { finishTx, hasTx, openTx, useTx } from '../pool.ts';
+import { finishTx, hasTx, openTx, type TxBinding, useTx } from '../pool.ts';
 import { type BeginOptions, beginSql } from '../sql.ts';
 import {
   guard,
@@ -20,6 +20,19 @@ const parseTx = (value: unknown): string => {
   return value;
 };
 
+const parsePlugin = (value: unknown): string => {
+  if (value === undefined || value === null || value === '') return '_';
+  if (typeof value !== 'string') throw bad('plugin must be text', { reason: 'bad_plugin' });
+  return value;
+};
+
+/** Binding is optional: the host today sends only `tx` on tx_query/commit/rollback. */
+function bindingOf(input: Record<string, unknown>): TxBinding | undefined {
+  const connection = parseConnection(input.connection, false);
+  if (!connection) return undefined;
+  return { d: connection, role: parseRole(input.role), plugin: parsePlugin(input.plugin) };
+}
+
 export const begin = guard(async (input) => {
   const connection = parseConnection(input.connection);
   if (!connection) throw bad('a connection descriptor is required', { reason: 'connection_missing' });
@@ -38,7 +51,8 @@ export const begin = guard(async (input) => {
         throw bad(`${key} must be text or null`, { reason: 'bad_scope' });
     options.scope = input.scope as BeginOptions['scope'];
   }
-  const tx = await openTx(connection, parseRole(input.role), beginSql(options));
+  const plugin = parsePlugin(input.plugin);
+  const tx = await openTx(connection, parseRole(input.role), beginSql(options), plugin);
   return { tx };
 });
 
@@ -48,7 +62,7 @@ export const txQuery = guard(async (input) => {
   const params = parseParams(input.params);
   const mode = parseMode(input.mode);
   const timeout = parseTimeout(input.timeout_ms);
-  const client = useTx(tx);
+  const client = useTx(tx, bindingOf(input));
   if (timeout === undefined) return runStatement(client, sql, params, mode);
   const before = (await client.query('SHOW statement_timeout')).rows[0].statement_timeout as string;
   await client.query(`SET LOCAL statement_timeout = ${timeout}`);
@@ -60,13 +74,13 @@ export const txQuery = guard(async (input) => {
 });
 
 export const commit = guard(async (input) => {
-  await finishTx(parseTx(input.tx), 'COMMIT');
+  await finishTx(parseTx(input.tx), 'COMMIT', bindingOf(input));
   return { committed: true };
 });
 
 export const rollback = guard(async (input) => {
   const tx = parseTx(input.tx);
   if (!hasTx(tx)) return { rolled_back: false };
-  await finishTx(tx, 'ROLLBACK');
+  await finishTx(tx, 'ROLLBACK', bindingOf(input));
   return { rolled_back: true };
 });
