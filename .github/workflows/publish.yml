@@ -1,0 +1,42 @@
+# Publishes through npm trusted publishing. No token is stored anywhere.
+# On npmjs.com, add this repository and this file name as the trusted publisher
+# of the database-postgres package (unscoped plugin package name).
+name: publish
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.13.0"
+          registry-url: "https://registry.npmjs.org"
+      - name: Use an npm version that supports trusted publishing
+        run: npm install --global npm@12.2.3
+      - name: The tag must match the package version
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - name: Check out sibling repositories used by file: development dependencies
+        env:
+          READ_TOKEN: ${{ secrets.CROSS_REPO_READ_TOKEN || github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$READ_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          for name in contracts plugin-sdk cli; do
+            git clone --quiet --depth 1 --branch active-dev "https://github.com/$OWNER/$name.git" "../$name"
+            npm --prefix "../$name" ci --ignore-scripts
+          done
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm publish --access public
