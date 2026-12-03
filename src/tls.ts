@@ -71,9 +71,16 @@ export function poolConfig(d: Descriptor, role: Role): PoolConfig {
         role,
       });
   const host = url.hostname.replace(/^\[|\]$/g, '');
-  const user = decodeURIComponent(url.username);
-  const password = decodeURIComponent(url.password);
-  const database = decodeURIComponent(url.pathname.slice(1));
+  const decode = (part: string): string => {
+    try {
+      return decodeURIComponent(part);
+    } catch {
+      throw bad(`the ${role} URL is not a valid URL`, { reason: 'bad_url', role });
+    }
+  };
+  const user = decode(url.username);
+  const password = decode(url.password);
+  const database = decode(url.pathname.slice(1));
   if (!host || !user || !database)
     throw bad('the URL needs a host, a user and a database', { reason: 'bad_url', role });
   if (!password && d.tls_mode !== 'plain-local')
@@ -99,7 +106,14 @@ export const secretsOf = (d: Descriptor): string[] => {
   const out = [d.runtime_url, d.owner_url ?? ''];
   for (const text of [...out]) {
     try {
-      out.push(decodeURIComponent(new URL(text).password));
+      const u = new URL(text);
+      if (u.password) out.push(u.password);
+      try {
+        const decoded = decodeURIComponent(u.password);
+        if (decoded) out.push(decoded, encodeURIComponent(decoded));
+      } catch {
+        /* malformed escape — leave the raw form only */
+      }
     } catch {
       /* not a URL */
     }

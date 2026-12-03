@@ -33,6 +33,7 @@ export function redact(text: string, secrets: readonly string[] = []): string {
   let out = String(text);
   for (const secret of [...secrets].filter((s) => s.length >= 4).sort((a, b) => b.length - a.length))
     out = out.split(secret).join('***');
+  out = out.replace(/(postgres(?:ql)?:\/\/[^:\s/@]*:)[^@\s/]*@/gi, '$1***@');
   out = out.replace(/-----BEGIN [A-Z ]+-----[\s\S]*?(-----END [A-Z ]+-----|$)/g, '***');
   return out.length > 500 ? `${out.slice(0, 500)}...` : out;
 }

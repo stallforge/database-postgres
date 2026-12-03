@@ -56,6 +56,11 @@ describe('error mapping without a server', () => {
     assert.ok(!redact('-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----').includes('MIIB'));
     assert.ok(redact('x'.repeat(900)).length <= 503);
   });
+  test('redact masks short and encoded URL user-info passwords', () => {
+    assert.match(redact('fail postgres://u:a@host/db'), /postgres:\/\/u:\*\*\*@host\/db/);
+    assert.match(redact('fail postgresql://u:p%40ss@host/db', ['p@ss', 'p%40ss']), /\*\*\*/);
+    assert.ok(!redact('fail postgres://u:ab@host/db').includes('://u:ab@'));
+  });
 });
 
 const env = await withServer();
