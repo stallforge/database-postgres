@@ -26,11 +26,15 @@ const parsePlugin = (value: unknown): string => {
   return value;
 };
 
-/** Binding is optional: the host today sends only `tx` on tx_query/commit/rollback. */
+/**
+ * Binding is optional. The host wraps calls with a connection descriptor and may force
+ * role to owner, so connection alone must not bind — only an explicit plugin id does.
+ */
 function bindingOf(input: Record<string, unknown>): TxBinding | undefined {
+  if (typeof input.plugin !== 'string' || input.plugin === '') return undefined;
   const connection = parseConnection(input.connection, false);
   if (!connection) return undefined;
-  return { d: connection, role: parseRole(input.role), plugin: parsePlugin(input.plugin) };
+  return { d: connection, role: parseRole(input.role), plugin: input.plugin };
 }
 
 export const begin = guard(async (input) => {

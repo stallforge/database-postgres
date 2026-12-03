@@ -95,7 +95,8 @@ const unknownTx = (id: string) =>
 
 export async function openTx(d: Descriptor, role: Role, startSql: string, plugin = '_'): Promise<string> {
   const mine = [...txs.values()].filter((t) => t.plugin === plugin).length + (openingBy.get(plugin) ?? 0);
-  if (txs.size + opening >= MAX_OPEN_TX || mine >= MAX_OPEN_TX_PER_PLUGIN)
+  // The host uses plugin "_" for system-store transactions; only named plugins get the per-plugin cap.
+  if (txs.size + opening >= MAX_OPEN_TX || (plugin !== '_' && mine >= MAX_OPEN_TX_PER_PLUGIN))
     throw new PluginError('unavailable', 'too many open transactions', { reason: 'tx_limit' });
   opening += 1;
   openingBy.set(plugin, (openingBy.get(plugin) ?? 0) + 1);
