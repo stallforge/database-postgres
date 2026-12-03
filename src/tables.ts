@@ -9,6 +9,7 @@ export interface ColumnDecl {
   name: string;
   type: ColumnType;
   nullable?: boolean;
+  min?: number;
 }
 export interface TableDecl {
   name: string;
@@ -19,7 +20,7 @@ export interface TableDecl {
 export interface Meta {
   name: string;
   physical: string;
-  columns: Map<string, { type: ColumnType; nullable: boolean }>;
+  columns: Map<string, { type: ColumnType; nullable: boolean; min?: number }>;
   uniques: string[][];
   indexes: string[][];
   queryable: Set<string>;
@@ -87,7 +88,16 @@ export { sameSet };
 export function buildMeta(plugin: string, decl: TableDecl): Meta {
   const physical = physicalTableName(plugin, decl.name) as string;
   quote(physical);
-  const columns = new Map(decl.columns.map((c) => [c.name, { type: c.type, nullable: c.nullable === true }]));
+  const columns = new Map(
+    decl.columns.map((c) => [
+      c.name,
+      {
+        type: c.type,
+        nullable: c.nullable === true,
+        ...(c.type === 'integer' && Number.isSafeInteger(c.min) ? { min: c.min } : {}),
+      },
+    ]),
+  );
   const uniques = (decl.unique ?? []).map((set) => [...set]);
   const indexes = [
     ...new Map((decl.indexes ?? []).map((index) => [JSON.stringify(index.columns), [...index.columns]])).values(),
@@ -124,6 +134,13 @@ export function parseTables(value: unknown): TableDecl[] {
         throw bad(`column name "${column.name}" is reserved`, { reason: 'bad_tables', column: column.name });
       if (types.has(column.name))
         throw bad(`column "${column.name}" is declared twice`, { reason: 'bad_tables', column: column.name });
+      if (column.min !== undefined) {
+        if (column.type !== 'integer' || !Number.isSafeInteger(column.min))
+          throw bad(`column "${column.name}" has an invalid minimum`, {
+            reason: 'bad_tables',
+            column: column.name,
+          });
+      }
       types.set(column.name, column.type);
     }
     for (const set of [...(decl.unique ?? []), ...(decl.indexes ?? []).map((index) => index.columns)])
@@ -144,12 +161,18 @@ export interface Plan {
 
 // Column-level check constraint names must be unique per table in PostgreSQL only by table, so they are named
 // from the physical table and column.
-function columnDefinition(physical: string, name: string, column: { type: ColumnType; nullable: boolean }): string {
+function columnDefinition(
+  physical: string,
+  name: string,
+  column: { type: ColumnType; nullable: boolean; min?: number },
+): string {
   let check = '';
   if (column.type === 'money' || column.type === 'bigint_string')
     check = ` CONSTRAINT ${quote(shortName(physical, 'nn', [name]))} CHECK (${quote(name)} >= 0)`;
-  else if (column.type === 'integer')
-    check = ` CONSTRAINT ${quote(shortName(physical, 'safe', [name]))} CHECK (${quote(name)} BETWEEN -9007199254740991 AND 9007199254740991)`;
+  else if (column.type === 'integer') {
+    const low = Number.isSafeInteger(column.min) ? column.min : -9007199254740991;
+    check = ` CONSTRAINT ${quote(shortName(physical, 'safe', [name]))} CHECK (${quote(name)} BETWEEN ${low} AND 9007199254740991)`;
+  }
   return `${quote(name)} ${PG_TYPE[column.type]}${column.nullable ? '' : ' NOT NULL'}${check}`;
 }
 
@@ -205,6 +228,7 @@ export function alterPlan(before: Meta, after: Meta): Plan {
     else if (next.type !== column.type)
       problems.push(`column "${name}" would change type from ${column.type} to ${next.type}`);
     else if (next.nullable !== column.nullable) problems.push(`column "${name}" would change nullability`);
+    else if (next.min !== column.min) problems.push(`column "${name}" would change its minimum`);
   }
   const table = quote(after.physical);
   for (const [name, column] of after.columns) {

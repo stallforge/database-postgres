@@ -14,7 +14,11 @@ hash, so it stays Partial until signatures exist.
   is used for data and the owner URL only for migrations and the connection probe.
 - `execute` runs the eight data operations (`get`, `list`, `insert`, `insert_if_absent`, `update`,
   `delete`, `batch`, `adjust`). Every table carries tenant and store columns and forced row-level
-  security; the scope is set inside the transaction that runs the operation.
+  security; the scope is set inside the transaction that runs the operation. Integer columns may
+  declare `min` (a safe integer). Counters, stock and balances should use `min: 0`; without it an
+  adjust that has no `require` guard can push the value negative. Changing `min` on an existing
+  column is refused by migrate like a type change.
+
 - `migrate` creates and extends tables additively under a global advisory lock. It never drops or
   rewrites anything and refuses an unsafe change with the list of problems.
 - `test_connection` reports reachability, version, TLS, role safety, the owner role, pooler detection

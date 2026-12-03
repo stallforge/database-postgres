@@ -51,8 +51,11 @@ export async function doAdjust(ctx: Ctx, input: Input): Promise<Row> {
 
   const params: unknown[] = [input.id, ctx.scope.tenant_id, ctx.scope.store_id];
   const sets = ['version = version + 1', 'updated_at = now()'];
+  /** @type {Map<string, number>} */
+  const deltaParam = new Map();
   for (const name of addNames) {
     params.push(String(add[name]));
+    deltaParam.set(name, params.length);
     sets.push(`${quote(name)} = ${quote(name)} + $${params.length}::bigint`);
   }
   for (const [name, value] of Object.entries(set)) {
@@ -63,6 +66,11 @@ export async function doAdjust(ctx: Ctx, input: Input): Promise<Row> {
   const where = ['id = $1', 'tenant_id = $2', 'store_id = $3', ...addNames.map((name) => `${quote(name)} IS NOT NULL`)];
   for (const guard of guards)
     where.push(guardSql(quote(guard.field), meta.columns.get(guard.field)!.type, guard.op, guard.value, params));
+  for (const name of addNames) {
+    const column = meta.columns.get(name)!;
+    if (Number.isSafeInteger(column.min))
+      where.push(`(${quote(name)} + $${deltaParam.get(name)}::bigint) >= ${column.min}`);
+  }
   const updateSql = `UPDATE ${table} AS t SET ${sets.join(', ')} WHERE ${where.join(' AND ')} RETURNING ${meta.select}`;
   const updated = await ctx.client.query(updateSql, params);
   if (updated.rows.length > 0) return decode(meta, updated.rows[0]);
@@ -74,6 +82,12 @@ export async function doAdjust(ctx: Ctx, input: Input): Promise<Row> {
         `COALESCE((${guardSql(quote(guard.field), meta.columns.get(guard.field)!.type, guard.op, guard.value, probeParams)}), false) AS g${index}`,
     ),
     ...addNames.map((name, index) => `(${quote(name)} IS NULL) AS a${index}`),
+    ...addNames.map((name, index) => {
+      const column = meta.columns.get(name)!;
+      if (!Number.isSafeInteger(column.min)) return `true AS m${index}`;
+      probeParams.push(String(add[name]));
+      return `((${quote(name)} + $${probeParams.length}::bigint) >= ${column.min}) AS m${index}`;
+    }),
     'true AS present',
   ];
   const probe = await ctx.client.query(
@@ -93,6 +107,14 @@ export async function doAdjust(ctx: Ctx, input: Input): Promise<Row> {
   for (const [index, name] of addNames.entries())
     if (row[`a${index}`] === true)
       throw bad(`column "${name}" is null and cannot be adjusted`, { reason: 'null_column', column: name });
+  for (const [index, name] of addNames.entries())
+    if (row[`m${index}`] === false)
+      throw new PluginError('precondition_failed', `adjusting "${name}" would go below its minimum`, {
+        reason: 'below_min',
+        field: name,
+        table: meta.name,
+        id: input.id,
+      });
   const again = await ctx.client.query(updateSql, params);
   if (again.rows.length > 0) return decode(meta, again.rows[0]);
   throw new PluginError('internal_error', 'the change could not be applied', { table: meta.name, id: input.id });

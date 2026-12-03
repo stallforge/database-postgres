@@ -92,6 +92,14 @@ export function checkRow(meta: Meta, row: Row, partial: boolean) {
     if (!column)
       throw bad(`column "${name}" is not declared in table "${meta.name}"`, { reason: 'unknown_column', column: name });
     checkValue(name, column.type, column.nullable, value);
+    if (
+      column.type === 'integer' &&
+      Number.isSafeInteger(column.min) &&
+      value !== null &&
+      Number.isSafeInteger(value) &&
+      (value as number) < column.min!
+    )
+      throw bad(`column "${name}" is below its minimum`, { reason: 'out_of_range', column: name });
   }
   if (!partial)
     for (const [name, column] of meta.columns)
